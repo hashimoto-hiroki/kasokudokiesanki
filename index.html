@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>RMS Acceleration Calculator</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #000;
+            color: #fff;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 750px;
+            margin: 80px auto;
+        }
+
+        h1 {
+            font-size: 25px;
+            font-weight: normal;
+            margin-bottom: 35px;
+        }
+
+        h2 {
+            font-size: 18px;
+            font-weight: normal;
+            margin-top: 40px;
+            margin-bottom: 20px;
+        }
+
+        .description {
+            color: #aaa;
+            font-size: 14px;
+            line-height: 1.9;
+            margin-bottom: 35px;
+        }
+
+        input[type="file"] {
+            display: block;
+            width: 100%;
+            margin-bottom: 25px;
+            color: #fff;
+        }
+
+        button {
+            background: #fff;
+            color: #000;
+            border: none;
+            padding: 12px 25px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #ccc;
+        }
+
+        button:disabled {
+            background: #555;
+            color: #aaa;
+            cursor: not-allowed;
+        }
+
+        #status {
+            margin-top: 30px;
+            font-size: 14px;
+            color: #aaa;
+            line-height: 1.8;
+            white-space: pre-line;
+        }
+
+        #downloadArea {
+            margin-top: 25px;
+        }
+
+        .downloadItem {
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+
+        .downloadItem a {
+            color: #fff;
+            text-decoration: underline;
+        }
+
+        .downloadItem .error {
+            color: #f77;
+        }
+
+        .explanation {
+            margin-top: 65px;
+            border-top: 1px solid #444;
+            padding-top: 25px;
+        }
+
+        .section {
+            margin-bottom: 35px;
+        }
+
+        .section p {
+            color: #bbb;
+            font-size: 14px;
+            line-height: 1.9;
+        }
+
+        .formula {
+            background: #151515;
+            padding: 18px;
+            margin: 18px 0;
+            font-size: 15px;
+            line-height: 2;
+            overflow-x: auto;
+        }
+
+        .example {
+            border-left: 2px solid #888;
+            padding-left: 18px;
+            margin-top: 15px;
+        }
+
+        .example p {
+            margin: 8px 0;
+        }
+
+        .note {
+            color: #888;
+            font-size: 12px;
+            line-height: 1.8;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            font-size: 13px;
+        }
+
+        th, td {
+            border-bottom: 1px solid #333;
+            padding: 12px 8px;
+            text-align: left;
+        }
+
+        th {
+            color: #fff;
+            font-weight: normal;
+        }
+
+        td {
+            color: #aaa;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                margin: 45px auto;
+            }
+
+            h1 {
+                font-size: 21px;
+            }
+
+            .formula {
+                font-size: 13px;
+            }
+        }
+
+    </style>
+</head>
+
+
+<body>
+
+    <div class="container">
+
+        <h1>RMS Acceleration Calculator</h1>
+
+        <div class="description">
+            Select Excel or CSV files to calculate RMS acceleration.<br>
+            Time: Column A<br>
+            Acceleration: Column K<br>
+            RMS window: ±3.0 seconds<br>
+            Average interval: 3 seconds
+        </div>
+
+
+        <!-- 複数ファイル選択 -->
+
+        <input
+            type="file"
+            id="fileInput"
+            accept=".xlsx,.xls,.xlsm,.csv"
+            multiple
+        >
+
+        <button id="calculateButton">
+            Calculate
+        </button>
+
+
+        <!-- 計算状況 -->
+
+        <div id="status"></div>
+
+
+        <!-- ダウンロードリンク -->
+
+        <div id="downloadArea"></div>
+
+
+        <!-- 計算方法の説明 -->
+
+        <div class="explanation">
+
+            <h1>Calculation Method</h1>
+
+
+            <!-- 1. 入力データ -->
+
+            <div class="section">
+
+                <h2>1. Input Data</h2>
+
+                <p>
+                    読み込むExcel・CSVファイルのデータは、
+                    以下の列を使用します。
+                </p>
+
+                <table>
+                    <tr>
+                        <th>列</th>
+                        <th>使用するデータ</th>
+                    </tr>
+
+                    <tr>
+                        <td>A列</td>
+                        <td>時間 [s]</td>
+                    </tr>
+
+                    <tr>
+                        <td>K列</td>
+                        <td>加速度</td>
+                    </tr>
+                </table>
+
+                <p>
+                    1行目は見出しとして扱い、2行目以降のデータを
+                    計算対象とします。
+                </p>
+
+                <p>
+                    最初のワークシートを読み込みます。
+                    時間または加速度が空欄・数値以外の行は
+                    計算対象から除外します。
+                </p>
+
+                <p>
+                    複数のファイルを選択した場合も、
+                    各ファイルを個別に処理します。
+                </p>
+
+            </div>
+
+
+            <!-- 2. RMS計算 -->
+
+            <div class="section">
+
+                <h2>2. RMS Acceleration Calculation</h2>
+
+                <p>
+                    各時刻におけるRMS加速度は、
+                    対象時刻の前後3.0秒間の加速度データを
+                    使用して計算します。
+                </p>
+
+                <div class="formula">
+                    RMS = √{ (1/N) × Σ(aᵢ²) }
+                </div>
+
+                <p>
+                    N：計算範囲に含まれるデータ数<br>
+                    aᵢ：各時刻における加速度
+                </p>
+
+                <p>
+                    計算範囲は以下のように設定しています。
+                </p>
+
+                <div class="formula">
+                    開始時刻 = 対象時刻 − 3.0秒<br>
+                    終了時刻 = 対象時刻 ＋ 3.0秒
+                </div>
+
+                <p>
+                    開始時刻は計算に含めず、
+                    終了時刻は計算に含めます。
+                </p>
+
+                <div class="example">
+
+                    <p>
+                        <strong>
+                            計算例：対象時刻が10.00秒の場合
+                        </strong>
+                    </p>
+
+                    <p>
+                        開始時刻：10.00 − 3.0 = 7.00秒
+                    </p>
+
+                    <p>
+                        終了時刻：10.00 ＋ 3.0 = 13.00秒
+                    </p>
+
+                    <p>
+                        計算対象：7.00秒より後 ～ 13.00秒まで
+                    </p>
+
+                    <p>
+                        0.01秒間隔の場合、
+                        7.01秒から13.00秒までの600個のデータを
+                        使用します。
+                    </p>
+
+                </div>
+
+                <p class="note">
+                    ※計算範囲内に存在する有効なデータを使用します。
+                    データ間隔が0.01秒でない場合は、
+                    実際に含まれるデータ数に応じて計算します。
+                </p>
+
+            </div>
+
+
+            <!-- 3. 3秒ごとの平均 -->
+
+            <div class="section">
+
+                <h2>3. Three-second Average</h2>
+
+                <p>
+                    算出した各時刻のRMS加速度を、
+                    3秒ごとの区間に分けて平均します。
+                </p>
+
+                <div class="formula">
+                    平均RMS加速度<br><br>
+                    = 区間内のRMS加速度の合計 ÷ データ数
+                </div>
+
+                <p>
+                    時間の区切りは0秒を基準として、
+                    以下のように設定します。
+                </p>
+
+                <table>
+
+                    <tr>
+                        <th>区間</th>
+                        <th>計算対象</th>
+                    </tr>
+
+                    <tr>
+                        <td>第1区間</td>
+                        <td>0秒以上 ～ 3秒未満</td>
+                    </tr>
+
+                    <tr>
+                        <td>第2区間</td>
+                        <td>3秒以上 ～ 6秒未満</td>
+                    </tr>
+
+                    <tr>
+                        <td>第3区間</td>
+                        <td>6秒以上 ～ 9秒未満</td>
+                    </tr>
+
+                    <tr>
+                        <td>第4区間</td>
+                        <td>9秒以上 ～ 12秒未満</td>
+                    </tr>
+
+                </table>
+
+                <p>
+                    各区間内のRMS加速度の算術平均を計算します。
+                </p>
+
+            </div>
+
+
+            <!-- 4. ステップ関数 -->
+
+            <div class="section">
+
+                <h2>4. Step Function</h2>
+
+                <p>
+                    3秒ごとに算出した平均RMS加速度を、
+                    各区間内で一定の値として出力します。
+                </p>
+
+                <div class="formula">
+                    0～3秒：第1区間の平均値<br>
+                    3～6秒：第2区間の平均値<br>
+                    6～9秒：第3区間の平均値<br>
+                    9～12秒：第4区間の平均値
+                </div>
+
+                <p>
+                    この処理によって、3秒ごとに値が切り替わる
+                    ステップ関数状の数値列を作成します。
+                </p>
+
+            </div>
+
+
+            <!-- 5. 出力データ -->
+
+            <div class="section">
+
+                <h2>5. Output Data</h2>
+
+                <p>
+                    計算結果はファイルごとにCSVとして出力されます。
+                </p>
+
+                <table>
+
+                    <tr>
+                        <th>列</th>
+                        <th>出力内容</th>
+                    </tr>
+
+                    <tr>
+                        <td>A列</td>
+                        <td>時間 [s]</td>
+                    </tr>
+
+                    <tr>
+                        <td>B列</td>
+                        <td>RMS加速度</td>
+                    </tr>
+
+                    <tr>
+                        <td>C列</td>
+                        <td>3秒ごとの平均RMS加速度</td>
+                    </tr>
+
+                </table>
+
+                <p>
+                    出力ファイルには見出しを入れず、
+                    1行目から数値データを出力します。
+                </p>
+
+                <p class="note">
+                    ※出力される数値は小数点以下10桁までです。
+                </p>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+
+    <script>
+
+        // =========================================
+        // 設定
+        // =========================================
+
+        const BEFORE_SECONDS = 3.0;
+
+        const AFTER_SECONDS = 3.0;
+
+        const INTERVAL_SECONDS = 3;
+
+        const TIME_COLUMN = 0;
+
+        const ACCELERATION_COLUMN = 10;
+
+        const FIRST_DATA_ROW = 1;
+
+
+        // =========================================
+        // HTML要素
+        // =========================================
+
+        const fileInput =
+            document.getElementById("fileInput");
+
+        const calculateButton =
+            document.getElementById("calculateButton");
+
+        const status =
+            document.getElementById("status");
+
+        const downloadArea =
+            document.getElementById("downloadArea");
+
+
+        // =========================================
+        // 数値変換
+        // =========================================
+
+        function toNumber(value) {
+
+            if (
+                value === null ||
+                value === undefined ||
+                value === ""
+            ) {
+                return null;
+            }
+
+            if (typeof value === "number") {
+
+                return Number.isFinite(value)
+                    ? value
+                    : null;
+            }
+
+            const number = Number(
+                String(value).trim()
+            );
+
+            return Number.isFinite(number)
+                ? number
+                : null;
+        }
+
+
+        // =========================================
+        // Excel・CSV読み込み
+        // =========================================
+
+        function readData(workbook) {
+
+            const sheetName = workbook.SheetNames[0];
+
+            const worksheet = workbook.Sheets[sheetName];
+
+            const rows = XLSX.utils.sheet_to_json(
+                worksheet,
+                {
+                    header: 1,
+                    defval: null,
+                    raw: true
+                }
+            );
+
+            const data = [];
+
+            for (
+                let i = FIRST_DATA_ROW;
+                i < rows.length;
+                i++
+            ) {
+
+                const row = rows[i];
+
+                if (!row) {
+                    continue;
+                }
+
+                const time = toNumber(
+                    row[TIME_COLUMN]
+                );
+
+                const acceleration = toNumber(
+                    row[ACCELERATION_COLUMN]
+                );
+
+                if (
+                    time === null ||
+                    acceleration === null
+                ) {
+                    continue;
+                }
+
+                data.push({
+                    time: time,
+                    acceleration: acceleration
+                });
+            }
+
+            return data;
+        }
+
+
+        // =========================================
+        // 時間データの確認
+        // =========================================
+
+        function validateData(data) {
+
+            if (data.length < 2) {
+
+                throw new Error(
+                    "有効なデータが不足しています。"
+                );
+            }
+
+            for (let i = 1; i < data.length; i++) {
+
+                if (
+                    data[i].time < data[i - 1].time
+                ) {
+
+                    throw new Error(
+                        "時間データが昇順になっていません。"
+                    );
+                }
+            }
+        }
+
+
+        // =========================================
+        // 累積和の作成
+        // =========================================
+
+        function createCumulativeSum(data) {
+
+            const cumulative = new Float64Array(
+                data.length + 1
+            );
+
+            cumulative[0] = 0;
+
+            for (let i = 0; i < data.length; i++) {
+
+                const squared =
+                    data[i].acceleration *
+                    data[i].acceleration;
+
+                cumulative[i + 1] =
+                    cumulative[i] + squared;
+            }
+
+            return cumulative;
+        }
+
+
+        // =========================================
+        // RMS加速度の計算
+        // =========================================
+
+        function calculateRMS(data, cumulative) {
+
+            const n = data.length;
+
+            const results = [];
+
+            let left = 0;
+
+            let right = 0;
+
+            for (let i = 0; i < n; i++) {
+
+                const targetTime = data[i].time;
+
+                const startTime =
+                    targetTime - BEFORE_SECONDS;
+
+                const endTime =
+                    targetTime + AFTER_SECONDS;
+
+
+                // 開始時刻は含めない
+
+                while (
+                    left < n &&
+                    data[left].time <= startTime
+                ) {
+                    left++;
+                }
+
+
+                // 終了時刻は含める
+
+                while (
+                    right < n &&
+                    data[right].time <= endTime
+                ) {
+                    right++;
+                }
+
+
+                const count = right - left;
+
+                let rms = null;
+
+                if (count > 0) {
+
+                    const sumSquares =
+                        cumulative[right] -
+                        cumulative[left];
+
+                    rms = Math.sqrt(
+                        sumSquares / count
+                    );
+                }
+
+                results.push({
+                    time: targetTime,
+                    rms: rms
+                });
+            }
+
+            return results;
+        }
+
+
+        // =========================================
+        // 3秒ごとの平均RMS加速度
+        // =========================================
+
+        function calculateThreeSecondAverage(results) {
+
+            const groups = new Map();
+
+
+            // 3秒ごとに分類
+
+            for (let i = 0; i < results.length; i++) {
+
+                const item = results[i];
+
+                if (item.rms === null) {
+                    continue;
+                }
+
+                const interval = Math.floor(
+                    item.time / INTERVAL_SECONDS
+                );
+
+                if (!groups.has(interval)) {
+
+                    groups.set(interval, {
+                        sum: 0,
+                        count: 0
+                    });
+                }
+
+                const group = groups.get(interval);
+
+                group.sum += item.rms;
+
+                group.count++;
+            }
+
+
+            // 区間ごとの平均値
+
+            const averages = new Map();
+
+            for (const [interval, group] of groups) {
+
+                averages.set(
+                    interval,
+                    group.sum / group.count
+                );
+            }
+
+
+            // 各時刻に平均値を割り当てる
+
+            const stepResults = [];
+
+            for (let i = 0; i < results.length; i++) {
+
+                const item = results[i];
+
+                const interval = Math.floor(
+                    item.time / INTERVAL_SECONDS
+                );
+
+                const average = averages.has(interval)
+                    ? averages.get(interval)
+                    : null;
+
+                stepResults.push({
+                    time: item.time,
+                    average: average
+                });
+            }
+
+            return stepResults;
+        }
+
+
+        // =========================================
+        // CSV作成
+        // =========================================
+
+        function createCSV(rmsResults, stepResults) {
+
+            const lines = [];
+
+            for (let i = 0; i < rmsResults.length; i++) {
+
+                const time = rmsResults[i].time;
+
+                const rms = rmsResults[i].rms;
+
+                const average = stepResults[i].average;
+
+                const rmsValue =
+                    rms === null
+                        ? ""
+                        : rms.toFixed(10);
+
+                const averageValue =
+                    average === null
+                        ? ""
+                        : average.toFixed(10);
+
+                lines.push([
+                    time,
+                    rmsValue,
+                    averageValue
+                ].join(","));
+            }
+
+            return "\uFEFF" + lines.join("\r\n");
+        }
+
+
+        // =========================================
+        // ファイル名作成
+        // =========================================
+
+        function createOutputFileName(fileName) {
+
+            const baseName = fileName.replace(
+                /\.(xlsx|xls|xlsm|csv)$/i,
+                ""
+            );
+
+            return baseName + "_加速度.csv";
+        }
+
+
+        // =========================================
+        // 1ファイルの計算処理
+        // =========================================
+
+        async function processFile(file) {
+
+            const arrayBuffer =
+                await file.arrayBuffer();
+
+            const workbook = XLSX.read(
+                arrayBuffer,
+                {
+                    type: "array"
+                }
+            );
+
+
+            const data = readData(workbook);
+
+            validateData(data);
+
+
+            const cumulative =
+                createCumulativeSum(data);
+
+
+            const rmsResults =
+                calculateRMS(data, cumulative);
+
+
+            const stepResults =
+                calculateThreeSecondAverage(
+                    rmsResults
+                );
+
+
+            const csv = createCSV(
+                rmsResults,
+                stepResults
+            );
+
+
+            const blob = new Blob(
+                [csv],
+                {
+                    type: "text/csv;charset=utf-8;"
+                }
+            );
+
+
+            return {
+                blob: blob,
+                fileName: createOutputFileName(file.name),
+                dataCount: data.length
+            };
+        }
+
+
+        // =========================================
+        // ダウンロードリンク作成
+        // =========================================
+
+        function createDownloadLink(result) {
+
+            const url = URL.createObjectURL(
+                result.blob
+            );
+
+            const item = document.createElement("div");
+
+            item.className = "downloadItem";
+
+            const link = document.createElement("a");
+
+            link.href = url;
+
+            link.download = result.fileName;
+
+            link.textContent =
+                "Download: " + result.fileName;
+
+            item.appendChild(link);
+
+            downloadArea.appendChild(item);
+        }
+
+
+        // =========================================
+        // メイン処理
+        // =========================================
+
+        calculateButton.addEventListener(
+            "click",
+            async function () {
+
+                const files = Array.from(
+                    fileInput.files
+                );
+
+                if (files.length === 0) {
+
+                    status.textContent =
+                        "ファイルを選択してください。";
+
+                    return;
+                }
+
+
+                calculateButton.disabled = true;
+
+                downloadArea.innerHTML = "";
+
+                status.textContent =
+                    "計算を開始します...\n" +
+                    "ファイル数: " + files.length;
+
+
+                let successCount = 0;
+
+                let errorCount = 0;
+
+
+                for (let i = 0; i < files.length; i++) {
+
+                    const file = files[i];
+
+                    status.textContent =
+                        "計算中: " + (i + 1) +
+                        " / " + files.length + "\n" +
+                        file.name;
+
+
+                    await new Promise(resolve =>
+                        setTimeout(resolve, 0)
+                    );
+
+
+                    try {
+
+                        const result =
+                            await processFile(file);
+
+                        createDownloadLink(result);
+
+                        successCount++;
+
+                    } catch (error) {
+
+                        console.error(
+                            file.name,
+                            error
+                        );
+
+                        const item =
+                            document.createElement("div");
+
+                        item.className = "downloadItem";
+
+                        const errorText =
+                            document.createElement("span");
+
+                        errorText.className = "error";
+
+                        errorText.textContent =
+                            file.name +
+                            "：エラー - " +
+                            error.message;
+
+                        item.appendChild(errorText);
+
+                        downloadArea.appendChild(item);
+
+                        errorCount++;
+                    }
+                }
+
+
+                status.textContent =
+                    "すべての計算が完了しました。\n" +
+                    "選択ファイル数: " + files.length + "\n" +
+                    "成功: " + successCount + "\n" +
+                    "失敗: " + errorCount + "\n\n" +
+                    "下のリンクからファイルをダウンロードできます。";
+
+
+                calculateButton.disabled = false;
+
+            }
+        );
+
+    </script>
+
+</body>
+
+</html>
